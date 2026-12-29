@@ -14,7 +14,9 @@ pragmas sits in the middle, so each vendor needs one reader and one writer, not 
 | Altera HLS IP Gen (SYCL) | `altera` | `altera` | Its predecessor, Intel oneAPI 2025.0, to Verilog |
 | The generic form | `generic` | `generic` | C tests |
 
-It reads all 71 of AMD's introductory examples, and they pass their own C tests after conversion to each of the four tools. Six
+71 of AMD's introductory examples pass their own C tests after conversion to each of the four tools; of 21 more, most need parts that
+are [not supported](docs/known_issues.md#reading-vitis-code-amds-examples) or were compared separately. SmartHLS and Catapult
+themselves have not seen any converted code yet. Six
 small designs, written by hand in every form that it reads, are converted to every tool and through chains of tools.
 Speed and size are not kept: check the clock and the II with the new tool.
 

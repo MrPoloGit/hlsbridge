@@ -73,7 +73,7 @@ HLS IP Gen itself has not run. Its predecessor with the same compiler, Intel one
 
 | Check | Code | Result |
 | --- | --- | --- |
-| C tests on a small stand-in for SYCL (`tests/altera/`): kernels are threads, pipes have their real capacity | AMD's 71 examples, the 11 kernels of an LLM library at three sizes | Pass |
+| C tests on a small stand-in for SYCL (`tests/altera/`): kernels are threads, pipes have their real capacity | 71 of AMD's examples, the 11 kernels of an LLM library at five sizes | Pass |
 | Intel's FPGA emulator | The 11 kernels, smallest size | Same results, except the last digit of `exp` in two kernels |
 | Intel's hardware compiler, to Verilog, for Agilex 7 | The 11 kernels, smallest size | All compile |
 | Quartus, timing, a real chip | | Not done |
@@ -164,7 +164,7 @@ model. The Verilog is copied along.
 ## How far it gets
 
 Tried on AMD's [introductory examples](https://github.com/Xilinx/Vitis-HLS-Introductory-Examples) (commit `77743d2`),
-71 projects with their own C tests:
+the 71 projects with an `hls_config.cfg`. The others are in [known_issues.md](known_issues.md#reading-vitis-code-amds-examples):
 
 | | Projects |
 | --- | --- |
@@ -193,7 +193,8 @@ In `using_maxi_buf` two threads print: the order of its lines and its times chan
 ## A whole library
 
 `tests/test_library.py` converts a library of 11 LLM kernels in Vitis HLS, which is not part of this repository. For Altera, Catapult
-and SmartHLS nothing is left to do by hand, and the library's own test passes at three sizes. Vitis code comes back unchanged.
+and SmartHLS nothing is left to do by hand, and the library's own test passes at five sizes. Vitis code comes back unchanged, except that an `#if` with pragmas
+may be split into several with the same condition.
 
 If the C test's arrays are shorter than `depth`, compile `design_altera.cpp` with `HLS_RUN_IN_PLACE`: the kernels then use the
 test's own memory instead of a copy of `depth` elements.
@@ -253,7 +254,7 @@ Tried with the 77 programs of [Intel's FPGA tutorials](https://github.com/oneapi
 
 - **Macros:** where `_Pragma`, or a pragma in an `#if`, depends on a macro, the design is converted once for each setting, and the results are put
   together with `#if`. That works for up to 16 settings; `-D` fixes a macro and leaves fewer. Code that no setting selects is left out and
-  listed.
+  listed. Code may ask for its tool with `HLSBRIDGE_TARGET_ALTERA` and the like: the generic form keeps both sides.
 - **Template arguments:** `#pragma HLS if` becomes one copy of the function for each case, picked with `std::enable_if`. Vitis code keeps the pragma. Constructors,
   virtual functions, functions that return `auto`, and member functions defined outside their class are errors.
 

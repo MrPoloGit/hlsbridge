@@ -17,7 +17,8 @@ from test_convert import FLAGS, ROOT
 
 CXX = "c++"
 LIBRARY = Path(os.environ.get("HLSBRIDGE_LIBRARY", ROOT.parent / "hwinfer")).resolve()
-SIZES = {"narrow": 128, "one_channel": 512, "wide": 512}
+SIZES = {name: bits for name, bits in (("narrow", 128), ("one_channel", 512), ("wide", 512), ("int4", 512), ("mixed", 512))
+         if (LIBRARY / "tests/params" / name).is_dir()}
 TESTS = ("tests/test_tops.cpp", "tests/test_util.h")
 
 
@@ -33,15 +34,23 @@ def convert(target: str, size: str, out: Path) -> None:
 
 
 def lines(text: str) -> list[str]:
-    """Lines without indentation, and pragmas without the spaces and order that formatters choose."""
+    """Lines without indentation, and pragmas without the spaces and order that formatters choose, and without
+    the comments behind them, which hlsbridge drops."""
     out = []
     for line in text.replace("\\\n", " ").split("\n"):
         line = " ".join(line.split())
         if line.startswith("#pragma"):
-            line = " ".join(sorted(re.sub(r"\s*=\s*", "=", line).split()))
+            line = " ".join(sorted(re.sub(r"\s*=\s*", "=", line.partition("//")[0]).split()))
         if line:
             out.append(line)
     return out
+
+
+def selected(text: str, flags: list[str]) -> str:
+    """What a compiler sees of a file, without its includes."""
+    code = re.sub(r"^[ \t]*#[ \t]*include[^\n]*", "", text, flags=re.MULTILINE)
+    return subprocess.run([CXX, "-E", "-P", "-x", "c++", *flags, "-"], input=code, check=True,
+                          capture_output=True, text=True).stdout
 
 
 class Library(unittest.TestCase):
@@ -54,10 +63,16 @@ class Library(unittest.TestCase):
             for name in files:
                 if name.name == "config.h":  # names the vendor's headers
                     continue
-                with self.subTest(str(name)):
-                    want = [x for x in lines((LIBRARY / name).read_text()) if "hls_stream.h" not in x]
-                    got = [x for x in lines(Path(d, name).read_text()) if "GENERATED" not in x and "hls_types.h" not in x]
-                    self.assertEqual(sorted(got), sorted(re.sub(r"\bhls::stream<", "channel<", x) for x in want))
+                before, after = (LIBRARY / name).read_text(), Path(d, name).read_text()
+                pairs = [(before, after)]
+                if "HLSBRIDGE_TARGET_" in before:  # it comes back with its #ifs in other places
+                    pairs = [(selected(before, f), selected(after, f)) for f in (["-DHWINFER_FAST_HOST"], *(
+                        [f"-DHLSBRIDGE_TARGET_{t}"] for t in ("VITIS", "SMARTHLS", "CATAPULT", "ALTERA")))]
+                for a, b in pairs:
+                    with self.subTest(str(name)):
+                        want = [x for x in lines(a) if "hls_stream.h" not in x]
+                        got = [x for x in lines(b) if "GENERATED" not in x and "hls_types.h" not in x]
+                        self.assertEqual(sorted(got), sorted(re.sub(r"\bhls::stream<", "channel<", x) for x in want))
 
     def check(self, target: str, size: str) -> None:
         """The converted wrappers against the library's own test, which takes its references from the

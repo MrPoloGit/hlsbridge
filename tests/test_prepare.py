@@ -139,6 +139,31 @@ class Design(unittest.TestCase):
         self.assertNotIn("#if MODE", text)
         self.assertIn("LOOP_TRIPCOUNT", text)
 
+    def test_code_that_asks_for_its_tool(self) -> None:
+        """A pragma in an #if on HLSBRIDGE_TARGET_X or a macro that also switches AMD's headers off."""
+        root, out = self.d / "asks", self.d / "generic"
+        root.mkdir()
+        (root / "x.cpp").write_text("""#ifndef PLAIN
+#include <ap_int.h>
+#endif
+#if !defined(PLAIN) && !defined(HLSBRIDGE_TARGET_ALTERA)
+static ap_uint<8> next(ap_uint<8> x) {
+#pragma HLS INLINE
+    return x + 1;
+}
+#else
+static int next(int x) {
+#pragma HLS INLINE
+    return (x + 1) % 256;
+}
+#endif
+void work(int* a) { *a = next(*a); }
+""")
+        self.assertEqual(convert("generic", out, root), "")
+        text = (out / "x.cpp").read_text()
+        self.assertNotIn("ap_int.h", text)
+        self.assertIn("HLSBRIDGE_TARGET_ALTERA", text)
+
     def test_errors_name_the_original_line(self) -> None:
         root = self.d / "bad"
         root.mkdir()

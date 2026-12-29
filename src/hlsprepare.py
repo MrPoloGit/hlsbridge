@@ -30,6 +30,7 @@ NAME = re.compile(r"[A-Za-z_]\w*")
 # Macros of the compiler, and of this program.
 FIXED = re.compile(r"__cplusplus|__(?:GNU|clang|has_|INTEL|SYCL|linux|unix|x86|SIZEOF|STDC|COUNTER|FILE|LINE)\w*|_?_?WIN\w*|_MSC\w*|"
                    r"HLSBRIDGE_TARGET_\w+|HLS_TYPES_\w+|defined|true|false|and|or|not")
+OF_TOOL = re.compile(r"HLSBRIDGE_TARGET_\w+")  # what code in the generic form is compiled for
 AMD_ONLY = re.compile(r"\b(?:__VITIS_HLS__|__VIVADO_HLS__|__AUTOPILOT__|AESL_SYN)\b")
 
 
@@ -224,9 +225,10 @@ class Preparer:
         and one inside it, are in one group."""
         given = {m.group(1) for f in self.flags if (m := re.match(r"-[DU](\w+)", f))}
         conditions = [b.condition for found in chosen.values() for c in found for b in c.branches]
+        open_ = not any(OF_TOOL.fullmatch(g) for g in given)  # the generic form is for every tool
 
         def names_in(texts: list[str]) -> set[str]:
-            return {n for c in texts for n in NAME.findall(c) if not FIXED.fullmatch(n)} - given
+            return {n for c in texts for n in NAME.findall(c) if not FIXED.fullmatch(n) or (open_ and OF_TOOL.fullmatch(n))} - given
         groups: list[set[str]] = []
         for found in chosen.values():
             for c in found:
@@ -239,7 +241,7 @@ class Preparer:
             choices: dict[str, list[str | None]] = {}
             for name in sorted(group):
                 uses = [c for c in conditions if name in NAME.findall(c)]
-                choices[name] = ["1", None]
+                choices[name] = ["1"] if OF_TOOL.fullmatch(name) else ["1", None]
                 if any(re.search(rf"\b{name}\b", re.sub(r"defined\s*(?:\(\s*\w+\s*\)|\w+)", "", c)) for c in uses):
                     numbers = {int(n, 0) for c in uses for n in re.findall(r"\b(?:0x[\da-fA-F]+|[1-9]\d*|0)(?=[uUlL]*\b)", c)}
                     if any(re.search(r"[<>]", c) for c in uses):
@@ -293,8 +295,10 @@ class Preparer:
             if total > MOST_SETTINGS:
                 raise ReadError(f"pragmas depend on too many macros ({', '.join(choices)}); set some with -D")
             found: dict[Any, Setting] = {key({}): {}}
-            for values_now in itertools.product(*(["as it is", *v] for v in choices.values())):
-                setting = {n: v for n, v in zip(choices, values_now) if v != "as it is"}
+            settings = [{n: v for n, v in zip(choices, values_now) if v != "as it is"}
+                        for values_now in itertools.product(*(["as it is", *v] for v in choices.values()))]
+            # The tool comes first: other macros may also switch off what the code needs.
+            for setting in sorted(settings, key=lambda s: sum(not OF_TOOL.fullmatch(n) for n in s)):
                 found.setdefault(key(setting), setting)
             out.append([s for s in found.values() if s])
         for file, cs in chosen.items():

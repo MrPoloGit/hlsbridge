@@ -10,8 +10,8 @@ What is left to do by hand, what is not supported, and what differs from the ori
 
 | Code | "To do by hand" |
 | --- | --- |
-| AMD's 71 introductory examples | Nothing that the results need. 7 on Altera and 1 on Catapult still get a list, see below |
-| Intel's tutorials | Nothing for Vitis and SmartHLS. 5 for Catapult: map a pointer to an AXI4 master |
+| 71 of AMD's introductory examples | Nothing that the results need. 7 on Altera and 1 on Catapult still get a list, see below |
+| Intel's tutorials | Nothing for Vitis, SmartHLS and Altera. 9 for Catapult: map a pointer to an AXI4 master |
 | Four Vitis Vision filters | Nothing for Altera. For the others the depth of one stream, `XFCVDEPTH` in `xf_structs.hpp` |
 
 Notes for AMD's examples that need no work:
@@ -54,10 +54,11 @@ These stop with an error, or do not compile.
 | From | Not supported |
 | --- | --- |
 | Vitis | `hls::autorestart` without end on a plain function; `ap_float_acc`, and `ap_float` with more than 26 bits beside the exponent (except `ap_float<64, 11>`) |
-| Vitis | `hls::burst_maxi`: requests in one function and their data in another; writes with a byte mask. `hls::write_lock`: `return`, `break`, `continue` or `goto` while it is held |
-| Vitis | `hls_dds.h` and AMD's other cores |
+| Vitis | `hls::burst_maxi`: requests in one function and their data in another; writes with a byte mask; `read_request_unaligned`. `hls::write_lock`: `return`, `break`, `continue` or `goto` while it is held |
+| Vitis | `hls_dds.h`, `hls_vrf_fft.h`, `hls_versal_ldpc.h` and AMD's other cores; `hls_print.h`, `hls_array_partition.h` |
 | Vitis | `sub_mul_*` DSP intrinsics: AMD's documentation is unclear about the operand that is subtracted |
 | Vitis | Hilbert FIR filters, `maximize_dynamic_range`, advanced channel sequences |
+| Vitis | `valid` of `hls::ap_hs`, for other tools than Vitis |
 | Vitis | `hls::axis_user` with other channels than user and last |
 | Vitis | More than 16 settings of macros that pragmas depend on; `#pragma HLS if` in constructors, virtual functions, functions that return `auto`, and member functions defined outside their class |
 | Altera | A kernel that writes a pointer into a pipe (the host may), or that takes one from a pipe with a read that does not wait |
@@ -76,7 +77,7 @@ Pointers passed between functions of the same name may stay plain pointers; `HAN
 | FFT, blocks for which AMD's core reports an overflow | Some values | Not looked into further; the core itself marks such a block as bad |
 | FFT, native `float` with 16 or more samples a beat | Last bits | The order of the additions differs |
 | FFT, `double` | Not compared | |
-| `ap_fixed` on Catapult and Altera | Printed in another format in 2 of AMD's 71 examples | The values pass the examples' own checks |
+| `ap_fixed` on Catapult and Altera | Printed in another format in 2 of AMD's examples | The values pass the examples' own checks |
 | Signed dividend narrower than an unsigned divisor | -1 / 905 is 0 on Catapult and Altera, -14 with AMD's open headers | AMD's open headers divide wrongly |
 | `sizeof` of unsigned numbers with 32, 64, 128 or 512 bits on Catapult and Altera | 4 bytes more | `ac_int` keeps them that way. `memcpy` to another type breaks |
 | `sqrt_fixed`, `sin_fixed` and others of `ac_fixed_math.hpp`, read from Altera code | Last bits can differ | Computed with `float` |
@@ -104,8 +105,8 @@ Vitis keeps `hls::task`, split and merge channels, streams of blocks and `hls::b
 | `HLS_TOP_TASK`, `HLS_TOP_AUTORESTART` started with -1 | A top function with one such task, also for Vitis | On Altera it reads plain numbers only once, when it starts |
 | `HLS_TOP_AUTORESTART`, `hls::autorestart` with a count | A plain top function; the C test calls it that often | The design around it has to start the block again |
 | `hls::ap_hs`, `ap_ack`, `ap_vld` | A stream, with wires in both directions | The ports differ. Vitis keeps the original |
-| `hls::ap_none` | A stream | Each read takes a new value. The wire in Vitis can be read again, or miss a value |
-| `hls::m_axi_buf` | A pointer to the memory, and a stream of places in it | As for `ap_none` |
+| `hls::ap_none` | A stream | Each read takes a new value. The wire in Vitis can be read again, or miss a value. Vitis keeps the original |
+| `hls::m_axi_buf` | A pointer to the memory, and a stream of places in it, also for Vitis | Each `read_offset()` takes a new place. The original reads a register, which may change at any time |
 | `burst_maxi` | A pointer, and a list of the requests | The tool decides on the bursts. At most 16 requests may wait at a time |
 
 - **In the C test, one task runs at a time** (`hls_tasks.h`), so results do not depend on chance. If all of them wait, the test stops with "read from an
@@ -117,6 +118,7 @@ Vitis keeps `hls::task`, split and merge channels, streams of blocks and `hls::b
 ## Speed and structure that differ
 
 - Clock and II are not kept.
+- A comment at the end of a pragma's line is dropped.
 - Some loops get much slower on Altera. In a library of 11 kernels, Intel's compiler needed about 3 cycles a round where Vitis needs 1, and 23 to 358 in
   loops that read, change and write the same memory or floating-point value.
 - The DSP header does the arithmetic of a DSP block, but does not force the tool to use one.
@@ -124,8 +126,20 @@ Vitis keeps `hls::task`, split and merge channels, streams of blocks and `hls::b
 
 ## Reading Vitis code: AMD's examples
 
-All 71 introductory examples are read, and their C tests pass on all four tools. In `using_maxi_buf` two threads print, so the order of its lines
-and its times change from run to run.
+The 71 projects with an `hls_config.cfg` are read, and their C tests pass on all four tools. In `using_maxi_buf` two threads print, so the order of its
+lines and its times change from run to run.
+
+21 more projects have a settings file with another name:
+
+| Projects | Result |
+| --- | --- |
+| `using_directio_hs_in_tasks`, `using_directio_none_in_tasks` | Pass on all four tools |
+| `using_axilite_with_directio` | Passes on SmartHLS, Catapult and Altera. **Its C test fails as Vitis code:** the stand-in for `hls::ap_none` keeps only the last value, and with AMD's own headers the test crashes. The cause of the crash is not known |
+| `directio/ap_hs` | Passes on Vitis. The others stop with an error: `valid` |
+| Five for the FFT, one FIR filter, three filters from DSP intrinsics | Compared separately on SmartHLS, Catapult and Altera, see [converting.md](converting.md#amds-libraries) |
+| `array_partition_lib_simple`, `using_maxi_in_tasks`, `unaligned_burst_rgb`, `using_ap_float_accumulator`, two for the Versal FFT, two for LDPC | Not read: the headers and functions under [Not supported](#not-supported) |
+
+16 projects have only a Tcl script. They were not tried.
 
 **`simple_data_driven` (AMD)** crashes when its original program ends, inside AMD's own headers and after the test is done. For the comparison the original
 was ended right after its test.
