@@ -1,0 +1,4 @@
+double 190
+count 6050
+count 55050
+answer 364

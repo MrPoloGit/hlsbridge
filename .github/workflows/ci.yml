@@ -1,0 +1,45 @@
+# SPDX-License-Identifier: MIT
+name: CI
+on:
+  pull_request:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  lint:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: pipx install uv
+      - run: |
+          uv venv --python 3.12 /tmp/lint
+          uv pip install --python /tmp/lint/bin/python \
+            clang-format==19.1.6 ruff==0.14.10 mypy==1.19.1 shellcheck-py==0.11.0.1
+          echo /tmp/lint/bin >> "$GITHUB_PATH"
+      - run: tools/lint.sh
+
+  test:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: units, run: make -j3 test-pragmas test-reading test-designs CXX=g++-14 }
+          - { name: preparing, run: make -j2 test-prepare test-cores test-tasks test-sycl CXX=g++-14 }
+          - { name: vitis, run: python3 tests/test_forms.py g++-14 -k vitis -k vivado -k agree -k arrive }
+          - { name: others, run: python3 tests/test_forms.py g++-14 -k generic -k smarthls -k catapult -k altera }
+          - { name: chains, run: python3 tests/test_forms.py g++-14 -k chains }
+    name: test (${{ matrix.name }})
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          submodules: true
+      - run: sudo apt-get update -q && sudo apt-get install -qy python3-clang
+      - run: ${{ matrix.run }}

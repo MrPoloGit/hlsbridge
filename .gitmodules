@@ -1,0 +1,6 @@
+[submodule "third_party/ac_types"]
+	path = third_party/ac_types
+	url = https://github.com/hlslibs/ac_types
+[submodule "third_party/ap_types"]
+	path = third_party/ap_types
+	url = https://github.com/Xilinx/HLS_arbitrary_Precision_Types
